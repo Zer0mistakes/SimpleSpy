@@ -6,3 +6,5 @@ briefs/
 *.sqlite
 *.db
 *.log
+*.zip
+PROMPT_FOR_ANTIGRAVITY.txt

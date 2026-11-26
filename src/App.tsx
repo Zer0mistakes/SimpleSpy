@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Lead, ParseConfig, ParseProgress, Template } from './types';
+import type { AppSettings, Lead, ParseConfig, ParseProgress, Template, UpdateStatus } from './types';
 import { ThemeProvider, useTheme } from './theme/ThemeContext';
 import { AnalyticsView } from './components/AnalyticsView';
 import { BackgroundFx } from './components/BackgroundFx';
@@ -62,6 +62,11 @@ function AppShell() {
   const [demoLead, setDemoLead] = useState<Lead | null>(null);
   const [progress, setProgress] = useState<ParseProgress>(INITIAL_PROGRESS);
   const [bootVisible, setBootVisible] = useState<boolean>(prefs.bootAnimation);
+  const [githubUsername, setGithubUsername] = useState<string>('');
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatus>({
+    state: 'idle',
+    currentVersion: '1.1.0',
+  });
   const [logLines, setLogLines] = useState<LogEntry[]>([
     {
       ts: new Date().toLocaleTimeString('ru-RU', { hour12: false }),
@@ -118,6 +123,13 @@ function AppShell() {
   useEffect(() => {
     loadLeads();
     loadTemplates();
+    window.api.settings.get().then((s) => setGithubUsername(s.githubUsername || '')).catch(() => {});
+    window.api.updater
+      .getVersion()
+      .then((ver) => setUpdateStatus((prev) => ({ ...prev, currentVersion: ver })))
+      .catch(() => {});
+
+    const offUpdater = window.api.updater.onStatus((s) => setUpdateStatus(s));
 
     const offLead = window.api.parser.onLead((lead) => {
       setLeads((prev) => {
@@ -143,6 +155,7 @@ function AppShell() {
     });
 
     return () => {
+      offUpdater();
       offLead();
       offProgress();
       offDone();
@@ -221,6 +234,7 @@ function AppShell() {
       <BackgroundFx />
       <BootScreen
         leadsCount={leads.length}
+        githubUsername={githubUsername}
         visible={bootVisible}
         onFinish={() => setBootVisible(false)}
       />
@@ -234,6 +248,9 @@ function AppShell() {
         processedPairs={progress.processedPairs}
         totalPairs={progress.totalPairs}
         savedCount={progress.savedCount}
+        githubUsername={githubUsername}
+        updateStatus={updateStatus}
+        onOpenUpdates={() => setTab('settings')}
       />
 
       <main className="flex-1 flex min-h-0 min-w-0 p-2.5 gap-2.5 overflow-hidden relative z-10">
@@ -282,7 +299,12 @@ function AppShell() {
         )}
 
         {tab === 'analytics' && <AnalyticsView />}
-        {tab === 'settings' && <SettingsView />}
+        {tab === 'settings' && (
+          <SettingsView
+            updateStatus={updateStatus}
+            onSettingsUpdated={(s: AppSettings) => setGithubUsername(s.githubUsername || '')}
+          />
+        )}
 
         {selectedLead && (tab === 'parser' || tab === 'base' || tab === 'map') && (
           <LeadDrawer

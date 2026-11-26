@@ -1,17 +1,29 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { hexToRgbTriplet, THEMES } from '../theme/themes';
 import { useTheme } from '../theme/ThemeContext';
-import type { AppSettings } from '../types';
+import type { AppSettings, UpdateStatus } from '../types';
 import { Pane } from './Pane';
 import { TerminalEye } from './TerminalEye';
 
-export function SettingsView() {
+interface SettingsViewProps {
+  updateStatus: UpdateStatus;
+  onSettingsUpdated?: (s: AppSettings) => void;
+}
+
+export function SettingsView({ updateStatus, onSettingsUpdated }: SettingsViewProps) {
   const { themeId, setTheme, prefs, setPrefs } = useTheme();
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [saved, setSaved] = useState(false);
+  const [ghTokenInput, setGhTokenInput] = useState('');
+  const [ghAuthMsg, setGhAuthMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [ghLoading, setGhLoading] = useState(false);
+  const [otaBusy, setOtaBusy] = useState(false);
 
   useEffect(() => {
-    window.api.settings.get().then(setSettings);
+    window.api.settings.get().then((s) => {
+      setSettings(s);
+      setGhTokenInput(s.githubToken || '');
+    });
   }, []);
 
   if (!settings) {
@@ -32,7 +44,9 @@ export function SettingsView() {
   };
 
   const handleSave = async () => {
-    await window.api.settings.save(settings);
+    const next = await window.api.settings.save(settings);
+    setSettings(next);
+    onSettingsUpdated?.(next);
     setSaved(true);
     setTimeout(() => setSaved(false), 1800);
   };
@@ -40,6 +54,49 @@ export function SettingsView() {
   const handlePickBriefsDir = async () => {
     const folder = await window.api.settings.pickFolder();
     if (folder) update('briefsDir', folder);
+  };
+
+  const handleGithubLogin = async () => {
+    setGhLoading(true);
+    setGhAuthMsg(null);
+    try {
+      const res = await window.api.github.login(ghTokenInput);
+      if (res.ok && res.settings) {
+        setSettings(res.settings);
+        onSettingsUpdated?.(res.settings);
+        setGhAuthMsg({ ok: true, text: `Авторизован как @${res.settings.githubUsername}` });
+      } else {
+        setGhAuthMsg({ ok: false, text: res.error || 'Ошибка авторизации GitHub' });
+      }
+    } finally {
+      setGhLoading(false);
+    }
+  };
+
+  const handleGithubLogout = async () => {
+    const next = await window.api.github.logout();
+    setSettings(next);
+    setGhTokenInput('');
+    onSettingsUpdated?.(next);
+    setGhAuthMsg({ ok: true, text: 'Выход из GitHub аккаунта выполнен' });
+  };
+
+  const handleCheckUpdates = async () => {
+    setOtaBusy(true);
+    try {
+      await window.api.updater.check();
+    } finally {
+      setOtaBusy(false);
+    }
+  };
+
+  const handleInstallUpdate = async () => {
+    setOtaBusy(true);
+    try {
+      await window.api.updater.downloadAndInstall();
+    } finally {
+      setOtaBusy(false);
+    }
   };
 
   return (
@@ -58,6 +115,177 @@ export function SettingsView() {
       bodyClassName="p-5"
     >
       <div className="max-w-5xl mx-auto space-y-5 text-xs">
+        {/* GitHub Account + OTA Updates top row */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {/* GitHub Auth Card */}
+          <div className="rounded-lg bg-th-mantle border border-th-surface0 p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-bold text-th-accent">❯ GitHub аккаунт (gh auth)</div>
+              <button
+                onClick={() =>
+                  window.api.shell.openExternal(
+                    'https://github.com/settings/tokens/new?scopes=repo,read:user&description=SimpleSpy'
+                  )
+                }
+                className="text-[11px] text-th-blue hover:text-th-cyan"
+              >
+                [ получить токен ↗ ]
+              </button>
+            </div>
+
+            {settings.githubUsername ? (
+              <div className="flex items-center justify-between gap-3 rounded-lg bg-th-crust border border-th-green/40 px-3 py-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {settings.githubAvatar ? (
+                    <img
+                      src={settings.githubAvatar}
+                      alt={settings.githubUsername}
+                      className="w-8 h-8 rounded-md border border-th-surface1 shrink-0"
+                    />
+                  ) : (
+                    <div className="w-8 h-8 rounded-md bg-th-surface0 text-th-accent flex items-center justify-center font-bold shrink-0">
+                      @
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-th-text truncate">
+                      {settings.githubName || settings.githubUsername}
+                    </div>
+                    <div className="text-[11px] text-th-green truncate">
+                      @{settings.githubUsername} · https://{settings.githubUsername.toLowerCase()}.github.io/
+                    </div>
+                  </div>
+                </div>
+                <button
+                  onClick={handleGithubLogout}
+                  className="px-2 py-1 rounded border border-th-red/40 text-th-red hover:bg-th-red/15 text-[11px] shrink-0"
+                >
+                  [ выйти ]
+                </button>
+              </div>
+            ) : (
+              <div className="rounded-lg bg-th-crust border border-th-surface0 px-3 py-2 text-[11px] text-th-subtext">
+                не авторизован — укажи токен GitHub, чтобы брифы и промпты подставляли твой{' '}
+                <span className="text-th-accent">username.github.io</span>
+              </div>
+            )}
+
+            <div className="flex gap-2">
+              <input
+                type="password"
+                value={ghTokenInput}
+                onChange={(e) => setGhTokenInput(e.target.value)}
+                placeholder="ghp_... (Personal Access Token)"
+                className="flex-1 bg-th-crust border border-th-surface0 rounded px-2.5 py-1.5 text-[11px] text-th-text focus:outline-none focus:border-th-accent"
+              />
+              <button
+                disabled={ghLoading || !ghTokenInput.trim()}
+                onClick={handleGithubLogin}
+                className="px-3 py-1.5 rounded bg-th-accent hover:bg-th-accent2 disabled:opacity-40 text-th-crust text-[11px] font-bold shrink-0"
+              >
+                {ghLoading ? '...' : '[ войти через GitHub ]'}
+              </button>
+            </div>
+
+            <label className="flex items-center justify-between gap-2 text-[11px] pt-1">
+              <span className="text-th-subtext">github_username =</span>
+              <input
+                value={settings.githubUsername}
+                onChange={(e) => update('githubUsername', e.target.value)}
+                placeholder="без токена можно вписать логин вручную"
+                className="w-64 bg-th-crust border border-th-surface0 rounded px-2.5 py-1 text-[11px] text-th-text focus:outline-none focus:border-th-accent"
+              />
+            </label>
+
+            {ghAuthMsg && (
+              <div
+                className={`text-[11px] ${
+                  ghAuthMsg.ok ? 'text-th-green' : 'text-th-red'
+                }`}
+              >
+                {ghAuthMsg.text}
+              </div>
+            )}
+          </div>
+
+          {/* OTA Updates Card */}
+          <div className="rounded-lg bg-th-mantle border border-th-surface0 p-4 flex flex-col justify-between gap-3">
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-bold text-th-accent">
+                  ❯ OTA Обновления (GitHub Releases)
+                </div>
+                <span className="text-[11px] px-2 py-0.5 rounded bg-th-crust border border-th-surface0 text-th-cyan">
+                  v{updateStatus.currentVersion}
+                </span>
+              </div>
+
+              <div className="rounded-lg bg-th-crust border border-th-surface0 p-2.5 space-y-1.5 text-[11px]">
+                {updateStatus.state === 'idle' && (
+                  <div className="text-th-subtext">
+                    источник: <span className="text-th-text">Zer0mistakes/SimpleSpy</span>
+                  </div>
+                )}
+                {updateStatus.state === 'checking' && (
+                  <div className="text-th-yellow">проверяю последний релиз на GitHub...</div>
+                )}
+                {updateStatus.state === 'up_to_date' && (
+                  <div className="text-th-green">
+                    [✓] установлена актуальная версия (v{updateStatus.latestVersion || updateStatus.currentVersion})
+                  </div>
+                )}
+                {updateStatus.state === 'available' && (
+                  <div className="space-y-1">
+                    <div className="text-th-green font-bold">
+                      [↑] доступна новая версия v{updateStatus.latestVersion}!
+                    </div>
+                    {updateStatus.releaseNotes && (
+                      <div className="text-th-subtext line-clamp-2">{updateStatus.releaseNotes}</div>
+                    )}
+                  </div>
+                )}
+                {(updateStatus.state === 'downloading' || updateStatus.state === 'installing') && (
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between text-th-yellow">
+                      <span>{updateStatus.detail || 'обновление...'}</span>
+                      <span>{updateStatus.percent ?? 0}%</span>
+                    </div>
+                    <div className="w-full h-1.5 rounded-full bg-th-mantle overflow-hidden">
+                      <div
+                        className="h-full bg-th-accent transition-all duration-150"
+                        style={{ width: `${updateStatus.percent ?? 0}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+                {updateStatus.state === 'error' && (
+                  <div className="text-th-red">[ERR] {updateStatus.error}</div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                disabled={otaBusy || updateStatus.state === 'downloading' || updateStatus.state === 'installing'}
+                onClick={handleCheckUpdates}
+                className="px-3 py-1.5 rounded bg-th-surface0 hover:bg-th-surface1 disabled:opacity-40 text-th-text text-[11px]"
+              >
+                [ проверить обновления ]
+              </button>
+
+              {updateStatus.state === 'available' && (
+                <button
+                  disabled={otaBusy}
+                  onClick={handleInstallUpdate}
+                  className="flex-1 px-3 py-1.5 rounded bg-th-green hover:bg-th-cyan disabled:opacity-40 text-th-crust text-[11px] font-bold"
+                >
+                  ▶ обновить до v{updateStatus.latestVersion}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
         {/* Rice / Theme section */}
         <div className="rounded-lg bg-th-mantle border border-th-surface0 p-4 space-y-4">
           <div className="flex items-center justify-between gap-2 flex-wrap">

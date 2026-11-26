@@ -167,7 +167,7 @@ function InstallerShell() {
         <div className="flex items-center gap-2">
           <MiniEye scanning={step === 'installing'} />
           <span className="text-xs font-bold text-th-text">simplespy-setup</span>
-          <span className="text-[10px] text-th-overlay">v1.0.0</span>
+          <span className="text-[10px] text-th-overlay">v1.1.0</span>
         </div>
 
         <div className="flex items-center gap-1.5 text-[11px]">
@@ -235,11 +235,11 @@ function InstallerShell() {
 
               <div className="w-full rounded-lg bg-th-mantle border border-th-surface0 p-3 space-y-1.5 text-[11px]">
                 <div className="text-th-accent font-bold pb-1 border-b border-th-surface0">
-                  oxyy@simplespy
+                  user@simplespy
                 </div>
                 <div className="flex justify-between">
                   <span className="text-th-subtext">app:</span>
-                  <span className="text-th-text font-bold">SimpleSpy 1.0.0</span>
+                  <span className="text-th-text font-bold">SimpleSpy 1.1.0</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-th-subtext">theme:</span>
@@ -477,7 +477,7 @@ function InstallerShell() {
 
             <div className="flex items-center justify-between pt-3 border-t border-th-surface0">
               <span className="text-[11px] text-th-overlay">
-                oxyy@simplespy:~$ exit 0<span className="inline-block w-1.5 h-3 bg-th-accent align-middle ml-1 animate-cursor" />
+                user@simplespy:~$ exit 0<span className="inline-block w-1.5 h-3 bg-th-accent align-middle ml-1 animate-cursor" />
               </span>
 
               <button

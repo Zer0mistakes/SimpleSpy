@@ -75,9 +75,22 @@ export interface AppSettings {
   netlifySiteId: string;
   githubToken: string;
   githubRepo: string;
+  githubUsername: string;
+  githubName: string;
+  githubAvatar: string;
   cloudflareToken: string;
   cloudflareAccountId: string;
   cloudflareProject: string;
+}
+
+export interface UpdateStatus {
+  state: 'idle' | 'checking' | 'available' | 'up_to_date' | 'downloading' | 'installing' | 'error';
+  currentVersion: string;
+  latestVersion?: string;
+  releaseNotes?: string;
+  percent?: number;
+  detail?: string;
+  error?: string;
 }
 
 export interface ParseConfig {
@@ -224,6 +237,16 @@ export interface SimpleSpyApi {
     start: (installDir: string) => Promise<{ ok: boolean; error?: string }>;
     finish: (opts: InstallerFinishOptions) => Promise<{ ok: boolean; error?: string }>;
     onProgress: (cb: (progress: InstallerProgress) => void) => () => void;
+  };
+  github: {
+    login: (token: string) => Promise<{ ok: boolean; settings?: AppSettings; error?: string }>;
+    logout: () => Promise<AppSettings>;
+  };
+  updater: {
+    check: () => Promise<UpdateStatus>;
+    downloadAndInstall: () => Promise<{ ok: boolean; error?: string }>;
+    getVersion: () => Promise<string>;
+    onStatus: (cb: (s: UpdateStatus) => void) => () => void;
   };
 }
 

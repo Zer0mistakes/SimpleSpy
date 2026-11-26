@@ -4,11 +4,12 @@ import { TerminalEye } from './TerminalEye';
 
 interface BootScreenProps {
   leadsCount: number;
+  githubUsername: string;
   visible: boolean;
   onFinish: () => void;
 }
 
-export function BootScreen({ leadsCount, visible, onFinish }: BootScreenProps) {
+export function BootScreen({ leadsCount, githubUsername, visible, onFinish }: BootScreenProps) {
   const { theme } = useTheme();
   const [lid, setLid] = useState<0 | 1 | 2>(2);
   const [shownLines, setShownLines] = useState(0);
@@ -64,7 +65,7 @@ export function BootScreen({ leadsCount, visible, onFinish }: BootScreenProps) {
           </div>
         ))}
         <div className="text-th-subtext pt-1">
-          <span>oxyy@simplespy:~$ </span>
+          <span>{githubUsername || 'user'}@simplespy:~$ </span>
           <span className="inline-block w-2 h-3.5 bg-th-accent align-middle animate-cursor" />
         </div>
       </div>

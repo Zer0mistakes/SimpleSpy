@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Minus, Square, X } from 'lucide-react';
 import { useTheme } from '../theme/ThemeContext';
 import { THEMES } from '../theme/themes';
+import type { UpdateStatus } from '../types';
 import { MiniEye } from './TerminalEye';
 
 export type NavTab = 'parser' | 'base' | 'map' | 'messages' | 'analytics' | 'settings';
@@ -26,6 +27,9 @@ interface TopBarProps {
   processedPairs: number;
   totalPairs: number;
   savedCount: number;
+  githubUsername: string;
+  updateStatus: UpdateStatus;
+  onOpenUpdates: () => void;
 }
 
 export function TopBar({
@@ -37,6 +41,9 @@ export function TopBar({
   processedPairs,
   totalPairs,
   savedCount,
+  githubUsername,
+  updateStatus,
+  onOpenUpdates,
 }: TopBarProps) {
   const { theme, themeId, setTheme } = useTheme();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -122,11 +129,36 @@ export function TopBar({
 
       {/* Center: Prompt path */}
       <div className="hidden xl:flex items-center text-[11px] text-th-overlay truncate">
-        <span>oxyy@simplespy: ~/{activeWs.label}</span>
+        <span>
+          {githubUsername || 'user'}@simplespy: ~/{activeWs.label}
+        </span>
       </div>
 
       {/* Right: Modules + Window Controls */}
       <div className="flex items-center gap-2 text-[11px] app-no-drag shrink-0">
+        {updateStatus.state === 'available' && updateStatus.latestVersion && (
+          <>
+            <button
+              onClick={onOpenUpdates}
+              title="Доступно обновление — открыть настройки"
+              className="px-2 py-0.5 rounded bg-th-green/15 border border-th-green/40 text-th-green hover:bg-th-green/25 font-bold transition-colors"
+            >
+              [ ↑ v{updateStatus.latestVersion} ]
+            </button>
+            <span className="text-th-surface1">│</span>
+          </>
+        )}
+        {(updateStatus.state === 'downloading' || updateStatus.state === 'installing') && (
+          <>
+            <button
+              onClick={onOpenUpdates}
+              className="px-2 py-0.5 rounded bg-th-yellow/15 border border-th-yellow/40 text-th-yellow font-bold"
+            >
+              [ ↓ {updateStatus.percent ?? 0}% ]
+            </button>
+            <span className="text-th-surface1">│</span>
+          </>
+        )}
         {isParsing ? (
           <span className="inline-flex items-center gap-1.5 text-th-yellow font-medium">
             <span>{SPINNER_FRAMES[spinIdx]}</span>

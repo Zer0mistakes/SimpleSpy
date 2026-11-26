@@ -193,7 +193,7 @@ export function DemoModal({ lead, onClose, onLeadUpdated }: DemoModalProps) {
                   <input
                     value={demoUrlInput}
                     onChange={(e) => setDemoUrlInput(e.target.value)}
-                    placeholder={suggestedDemoUrl || 'https://zer0mistakes.github.io/...'}
+                    placeholder={suggestedDemoUrl || 'https://<username>.github.io/...'}
                     className="flex-1 bg-th-crust border border-th-surface0 rounded px-2.5 py-1.5 text-[11px] text-th-text focus:outline-none focus:border-th-accent"
                   />
                   <button

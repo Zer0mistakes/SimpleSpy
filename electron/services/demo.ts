@@ -7,14 +7,20 @@ export function makeLeadSlug(lead: Pick<Lead, 'city' | 'name'>): string {
   return slugify(`${lead.city}-${lead.name}`);
 }
 
-export function buildAntigravityBrief(lead: Lead): {
+export function buildAntigravityBrief(
+  lead: Lead,
+  githubUsername?: string
+): {
   brief: string;
   jsonPrompt: string;
   slug: string;
   suggestedDemoUrl: string;
 } {
   const slug = makeLeadSlug(lead);
-  const suggestedDemoUrl = `https://zer0mistakes.github.io/${slug}/`;
+  const ghUser = (githubUsername || '').trim().toLowerCase();
+  const suggestedDemoUrl = ghUser
+    ? `https://${ghUser}.github.io/${slug}/`
+    : `https://<your-github>.github.io/${slug}/`;
   const issuesText = lead.audit_issues.length ? lead.audit_issues.join('; ') : 'Нет сайта';
 
   const mapCardUrl = lead.external_id
@@ -92,12 +98,16 @@ ${lead.photos.length ? lead.photos.map((p, i) => `${i + 1}. ${p}`).join('\n') : 
   return { brief, jsonPrompt, slug, suggestedDemoUrl };
 }
 
-export function saveBriefToDisk(lead: Lead, briefsDir: string): string {
+export function saveBriefToDisk(
+  lead: Lead,
+  briefsDir: string,
+  githubUsername?: string
+): string {
   const targetDir = briefsDir?.trim() || path.join(process.cwd(), 'briefs');
   fs.mkdirSync(targetDir, { recursive: true });
   const slug = makeLeadSlug(lead);
   const filePath = path.join(targetDir, `${slug}-${lead.id}.md`);
-  const { brief } = buildAntigravityBrief(lead);
+  const { brief } = buildAntigravityBrief(lead, githubUsername);
   fs.writeFileSync(filePath, brief, 'utf8');
   return filePath;
 }

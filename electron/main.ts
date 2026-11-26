@@ -7,6 +7,7 @@ import { auditWebsite } from './services/auditor';
 import { buildAntigravityBrief, publishDemo, renderDemoFromJson, saveBriefToDisk } from './services/demo';
 import { finishInstall, getDefaultInstallDir, runInstall } from './services/installer';
 import { ParserEngine } from './services/parser';
+import { checkForUpdates, downloadAndApplyUpdate, verifyGitHubToken } from './services/updater';
 
 let mainWindow: BrowserWindow | null = null;
 let db: AppDatabase;
@@ -138,6 +139,17 @@ function createWindow(): void {
     });
   }
 
+  if (!isInstallerMode && !snapDir) {
+    mainWindow.webContents.once('did-finish-load', () => {
+      setTimeout(async () => {
+        const res = await checkForUpdates(app.getVersion());
+        if (res.status.state === 'available') {
+          mainWindow?.webContents.send('updater:status', res.status);
+        }
+      }, 3500);
+    });
+  }
+
   const hashSuffix = isInstallerMode ? '#installer' : '';
   if (process.env.VITE_DEV_SERVER_URL) {
     mainWindow.loadURL(`${process.env.VITE_DEV_SERVER_URL}${hashSuffix}`);
@@ -243,14 +255,18 @@ function registerIpcHandlers(): void {
   ipcMain.handle('demo:buildBrief', (_e, leadId: number) => {
     const lead = db.getLead(leadId);
     if (!lead) throw new Error('Лид не найден');
-    return buildAntigravityBrief(lead);
+    return buildAntigravityBrief(lead, db.getSettings().githubUsername);
   });
 
   ipcMain.handle('demo:saveBrief', (_e, leadId: number) => {
     const lead = db.getLead(leadId);
     if (!lead) return { ok: false, error: 'Лид не найден' };
     try {
-      const filePath = saveBriefToDisk(lead, db.getSettings().briefsDir);
+      const filePath = saveBriefToDisk(
+        lead,
+        db.getSettings().briefsDir,
+        db.getSettings().githubUsername
+      );
       return { ok: true, path: filePath };
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
@@ -377,6 +393,45 @@ function registerIpcHandlers(): void {
     const res = await finishInstall(opts);
     if (res.ok) {
       setTimeout(() => app.quit(), 120);
+    }
+    return res;
+  });
+
+  // GitHub Auth
+  ipcMain.handle('github:login', async (_e, token: string) => {
+    const res = await verifyGitHubToken(token);
+    if (!res.ok) return { ok: false, error: res.error };
+    const updated = db.saveSettings({
+      githubToken: token.trim(),
+      githubUsername: res.login,
+      githubName: res.name,
+      githubAvatar: res.avatar_url,
+    });
+    return { ok: true, settings: updated };
+  });
+
+  ipcMain.handle('github:logout', () => {
+    return db.saveSettings({
+      githubToken: '',
+      githubUsername: '',
+      githubName: '',
+      githubAvatar: '',
+    });
+  });
+
+  // OTA Updater
+  ipcMain.handle('updater:getVersion', () => app.getVersion());
+  ipcMain.handle('updater:check', async () => {
+    const res = await checkForUpdates(app.getVersion());
+    mainWindow?.webContents.send('updater:status', res.status);
+    return res.status;
+  });
+  ipcMain.handle('updater:downloadAndInstall', async () => {
+    const res = await downloadAndApplyUpdate(app.getVersion(), app.isPackaged, (status) => {
+      mainWindow?.webContents.send('updater:status', status);
+    });
+    if (res.ok) {
+      setTimeout(() => app.quit(), 250);
     }
     return res;
   });

@@ -9,6 +9,7 @@ import type {
   ParseProgress,
   SimpleSpyApi,
   Template,
+  UpdateStatus,
 } from '../src/types';
 
 const api: SimpleSpyApi = {
@@ -88,6 +89,20 @@ const api: SimpleSpyApi = {
       const handler = (_: unknown, progress: InstallerProgress) => cb(progress);
       ipcRenderer.on('installer:progress', handler);
       return () => ipcRenderer.removeListener('installer:progress', handler);
+    },
+  },
+  github: {
+    login: (token: string) => ipcRenderer.invoke('github:login', token),
+    logout: () => ipcRenderer.invoke('github:logout'),
+  },
+  updater: {
+    check: () => ipcRenderer.invoke('updater:check'),
+    downloadAndInstall: () => ipcRenderer.invoke('updater:downloadAndInstall'),
+    getVersion: () => ipcRenderer.invoke('updater:getVersion'),
+    onStatus: (cb: (s: UpdateStatus) => void) => {
+      const handler = (_: unknown, s: UpdateStatus) => cb(s);
+      ipcRenderer.on('updater:status', handler);
+      return () => ipcRenderer.removeListener('updater:status', handler);
     },
   },
 };
