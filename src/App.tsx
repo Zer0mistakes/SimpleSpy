@@ -66,7 +66,7 @@ function AppShell() {
   const [githubUsername, setGithubUsername] = useState<string>('');
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus>({
     state: 'idle',
-    currentVersion: '1.1.1',
+    currentVersion: '1.1.2',
   });
   const [logLines, setLogLines] = useState<LogEntry[]>([
     {

@@ -154,6 +154,28 @@ function resolve7zaPath(): string | null {
   return candidates.find((p) => fs.existsSync(p)) ?? null;
 }
 
+async function cleanupOldOtaTempFiles(): Promise<void> {
+  try {
+    const tmpDir = os.tmpdir();
+    const entries = await fs.promises.readdir(tmpDir);
+    const now = Date.now();
+    for (const name of entries) {
+      if (!name.startsWith('simplespy-ota-')) continue;
+      const full = path.join(tmpDir, name);
+      try {
+        const st = await fs.promises.stat(full);
+        if (now - st.mtimeMs > 60 * 60 * 1000) {
+          await fs.promises.rm(full, { recursive: true, force: true });
+        }
+      } catch {
+        // Ignore individual temp cleanup failures
+      }
+    }
+  } catch {
+    // Non-fatal
+  }
+}
+
 export async function downloadAndApplyUpdate(
   currentVersion: string,
   isPackaged: boolean,
@@ -174,6 +196,8 @@ export async function downloadAndApplyUpdate(
       error: checked.status.error || 'Доступных обновлений не найдено.',
     };
   }
+
+  await cleanupOldOtaTempFiles();
 
   const ver = checked.status.latestVersion || 'latest';
   const tmpZip = path.join(os.tmpdir(), `simplespy-ota-${ver}-${Date.now()}.zip`);
@@ -271,11 +295,20 @@ export async function downloadAndApplyUpdate(
 
     const appDir = path.dirname(process.execPath);
     const exeName = path.basename(process.execPath);
+    const normalizedPrefix = path.resolve(appDir).replace(/[\\/]+$/, '').toLowerCase() + '\\';
+    const escPs = (s: string) => s.replace(/'/g, "''");
+    const psKillCmd = [
+      'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command',
+      `"$p = '${escPs(normalizedPrefix)}'; Get-CimInstance Win32_Process -EA 0 | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.ToLower().StartsWith($p) } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -EA 0 }"`,
+    ].join(' ');
     const applyCmdPath = path.join(os.tmpdir(), 'simplespy-apply-ota.cmd');
     const cmdScript = [
       '@echo off',
       'timeout /t 2 /nobreak >nul',
-      `xcopy /E /Y /I /Q "${stageDir}\\*" "${appDir}\\" >nul`,
+      psKillCmd,
+      'timeout /t 1 /nobreak >nul',
+      `robocopy "${stageDir}" "${appDir}" /MIR /R:8 /W:1 /NP /NFL /NDL /NJH /NJS /XF uninstall.cmd >nul`,
+      `reg add "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\SimpleSpy" /v DisplayVersion /t REG_SZ /d "${ver}" /f >nul 2>&1`,
       `rmdir /S /Q "${stageDir}" >nul 2>&1`,
       `start "" "${path.join(appDir, exeName)}"`,
       'del "%~f0" >nul 2>&1',

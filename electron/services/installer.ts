@@ -27,6 +27,65 @@ function resolve7zaPath(): string | null {
   return candidates.find((p) => fs.existsSync(p)) ?? null;
 }
 
+async function stopRunningAppInDir(targetDir: string): Promise<void> {
+  if (!fs.existsSync(targetDir)) return;
+  const normalizedPrefix = path.resolve(targetDir).replace(/[\\/]+$/, '').toLowerCase() + '\\';
+  const esc = (s: string) => s.replace(/'/g, "''");
+  const ps = [
+    `$prefix = '${esc(normalizedPrefix)}';`,
+    '$procs = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.ToLower().StartsWith($prefix) -and $_.ProcessId -ne $PID };',
+    'if ($procs) { $procs | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep -Milliseconds 800 }',
+  ].join(' ');
+
+  try {
+    await execFileAsync('powershell.exe', [
+      '-NoProfile',
+      '-NonInteractive',
+      '-ExecutionPolicy',
+      'Bypass',
+      '-Command',
+      ps,
+    ]);
+  } catch {
+    // Non-fatal: continue with file removal retries if CIM query fails
+  }
+}
+
+async function removeWithRetry(targetPath: string, appDir: string): Promise<void> {
+  const retryCodes = new Set(['EBUSY', 'EPERM', 'EACCES', 'ENOTEMPTY']);
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    try {
+      await fs.promises.rm(targetPath, { recursive: true, force: true });
+      return;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException)?.code || '';
+      if (!retryCodes.has(code) || attempt === 5) {
+        throw err;
+      }
+      await stopRunningAppInDir(appDir);
+      await new Promise((r) => setTimeout(r, 600));
+    }
+  }
+}
+
+async function cleanTargetDir(targetDir: string): Promise<void> {
+  if (!fs.existsSync(targetDir)) return;
+  const resolved = path.resolve(targetDir);
+  if (path.dirname(resolved) === resolved) {
+    throw new Error(`Отказ от очистки корневого каталога: ${resolved}`);
+  }
+  const isSafeTarget =
+    path.basename(resolved).toLowerCase() === 'simplespy' ||
+    fs.existsSync(path.join(resolved, 'SimpleSpy.exe')) ||
+    fs.existsSync(path.join(resolved, 'uninstall.cmd'));
+  if (!isSafeTarget) return;
+
+  const entries = await fs.promises.readdir(resolved);
+  for (const entry of entries) {
+    await removeWithRetry(path.join(resolved, entry), resolved);
+  }
+}
+
 function resolveOfflineSourceDir(): string {
   const exeDir = path.dirname(process.execPath);
   const unpackedFallback = path.join(process.cwd(), 'release', 'win-unpacked');
@@ -253,6 +312,16 @@ export async function runInstall(
 
   try {
     onProgress({
+      percent: 1,
+      copiedFiles: 0,
+      totalFiles: 0,
+      currentFile: targetDir,
+      log: 'Закрытие запущенной копии SimpleSpy...',
+      level: 'INFO',
+    });
+    await stopRunningAppInDir(targetDir);
+
+    onProgress({
       percent: 2,
       copiedFiles: 0,
       totalFiles: 0,
@@ -261,9 +330,11 @@ export async function runInstall(
       level: 'INFO',
     });
 
-    let onlineOk = false;
+    let downloadedTag = '';
+    let downloadedOk = false;
     try {
       const { url, tag } = await resolveDownloadInfo();
+      downloadedTag = tag;
       onProgress({
         percent: 4,
         copiedFiles: 0,
@@ -273,8 +344,7 @@ export async function runInstall(
         level: 'INFO',
       });
       await downloadPayloadZip(url, tmpZip, onProgress);
-      await extractZip(tmpZip, targetDir, onProgress);
-      onlineOk = true;
+      downloadedOk = true;
     } catch (netErr) {
       const netMsg = netErr instanceof Error ? netErr.message : String(netErr);
       onProgress({
@@ -285,14 +355,29 @@ export async function runInstall(
         log: `GitHub недоступен (${netMsg}), пробую локальную распаковку...`,
         level: 'INFO',
       });
+    }
+
+    try {
+      onProgress({
+        percent: 63,
+        copiedFiles: 0,
+        totalFiles: 0,
+        currentFile: targetDir,
+        log: 'Очистка старых файлов в папке установки...',
+        level: 'INFO',
+      });
+      await stopRunningAppInDir(targetDir);
+      await cleanTargetDir(targetDir);
+
+      if (downloadedOk) {
+        await extractZip(tmpZip, targetDir, onProgress);
+      } else {
+        await offlineCopyFallback(targetDir, onProgress);
+      }
     } finally {
       if (fs.existsSync(tmpZip)) {
         await fs.promises.unlink(tmpZip).catch(() => {});
       }
-    }
-
-    if (!onlineOk) {
-      await offlineCopyFallback(targetDir, onProgress);
     }
 
     // Ensure installer marker is never left in targetDir
@@ -326,8 +411,11 @@ export async function runInstall(
       const exePath = path.join(targetDir, 'SimpleSpy.exe');
       const iconPath = path.join(targetDir, 'resources', 'icon.ico');
       const uninstPath = path.join(targetDir, 'uninstall.cmd');
+      const displayVersion = (
+        downloadedTag && downloadedTag !== 'latest' ? downloadedTag : '1.1.2'
+      ).replace(/^v/i, '');
       await execFileAsync('reg', ['add', regKey, '/v', 'DisplayName', '/t', 'REG_SZ', '/d', 'SimpleSpy', '/f']);
-      await execFileAsync('reg', ['add', regKey, '/v', 'DisplayVersion', '/t', 'REG_SZ', '/d', '1.0.0', '/f']);
+      await execFileAsync('reg', ['add', regKey, '/v', 'DisplayVersion', '/t', 'REG_SZ', '/d', displayVersion, '/f']);
       await execFileAsync('reg', ['add', regKey, '/v', 'Publisher', '/t', 'REG_SZ', '/d', 'SimpleSpy', '/f']);
       await execFileAsync('reg', ['add', regKey, '/v', 'InstallLocation', '/t', 'REG_SZ', '/d', targetDir, '/f']);
       await execFileAsync('reg', ['add', regKey, '/v', 'DisplayIcon', '/t', 'REG_SZ', '/d', fs.existsSync(iconPath) ? iconPath : exePath, '/f']);

@@ -167,7 +167,7 @@ function InstallerShell() {
         <div className="flex items-center gap-2">
           <MiniEye scanning={step === 'installing'} />
           <span className="text-xs font-bold text-th-text">simplespy-setup</span>
-          <span className="text-[10px] text-th-overlay">v1.1.1</span>
+          <span className="text-[10px] text-th-overlay">v1.1.2</span>
         </div>
 
         <div className="flex items-center gap-1.5 text-[11px]">
@@ -239,7 +239,7 @@ function InstallerShell() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-th-subtext">app:</span>
-                  <span className="text-th-text font-bold">SimpleSpy 1.1.1</span>
+                  <span className="text-th-text font-bold">SimpleSpy 1.1.2</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-th-subtext">theme:</span>
