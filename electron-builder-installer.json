@@ -1,0 +1,47 @@
+{
+  "appId": "com.simplespy.installer",
+  "productName": "SimpleSpy",
+  "directories": {
+    "output": "release"
+  },
+  "files": [
+    "dist/**/*",
+    "dist-electron/**/*",
+    "package.json"
+  ],
+  "extraResources": [
+    {
+      "from": "build/icon.png",
+      "to": "icon.png"
+    },
+    {
+      "from": "build/icon.ico",
+      "to": "icon.ico"
+    },
+    {
+      "from": "build/installer.flag",
+      "to": "installer.flag"
+    },
+    {
+      "from": "node_modules/7zip-bin/win/x64/7za.exe",
+      "to": "7za.exe"
+    }
+  ],
+  "asarUnpack": [
+    "node_modules/sql.js/**/*",
+    "node_modules/playwright-core/**/*"
+  ],
+  "win": {
+    "icon": "build/icon.ico",
+    "signAndEditExecutable": false,
+    "target": [
+      {
+        "target": "portable",
+        "arch": ["x64"]
+      }
+    ]
+  },
+  "portable": {
+    "artifactName": "SimpleSpy-Setup-${version}.exe"
+  }
+}
