@@ -1,6 +1,6 @@
 {
   "name": "simplespy",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "SimpleSpy — парсер клиентов из 2ГИС и Яндекс.Карт с аудитом сайтов, мини-CRM и генератором демо-лендингов",
   "main": "dist-electron/main.js",
   "author": "SimpleSpy",

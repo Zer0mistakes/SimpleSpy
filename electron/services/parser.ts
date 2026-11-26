@@ -218,6 +218,16 @@ export class ParserEngine {
           callbacks.onProgress({ ...progress });
 
           const audit = await auditWebsite(item.website);
+          if (
+            config.siteFilter &&
+            config.siteFilter.length > 0 &&
+            !config.siteFilter.includes(audit.site_status)
+          ) {
+            progress.skippedCount += 1;
+            progress.log = `Фильтр (${audit.site_status}): пропуск «${item.name}»`;
+            callbacks.onProgress({ ...progress });
+            continue;
+          }
           const payload: UpsertLeadInput = {
             source: pair.source,
             external_id: item.external_id,

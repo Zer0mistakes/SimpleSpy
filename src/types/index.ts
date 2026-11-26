@@ -101,6 +101,7 @@ export interface ParseConfig {
   delayMs: number;
   skipDays: number;
   nearClients: boolean;
+  siteFilter?: SiteStatus[];
 }
 
 export interface ParseProgress {

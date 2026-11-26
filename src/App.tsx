@@ -23,6 +23,7 @@ const DEFAULT_PARSE_CONFIG: ParseConfig = {
   delayMs: 1200,
   skipDays: 14,
   nearClients: false,
+  siteFilter: ['no_site', 'socials_only', 'constructor', 'has_site'],
 };
 
 function loadSavedParseConfig(): ParseConfig {
@@ -65,7 +66,7 @@ function AppShell() {
   const [githubUsername, setGithubUsername] = useState<string>('');
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus>({
     state: 'idle',
-    currentVersion: '1.1.0',
+    currentVersion: '1.1.1',
   });
   const [logLines, setLogLines] = useState<LogEntry[]>([
     {
@@ -81,13 +82,15 @@ function AppShell() {
     search: '',
     cityFilter: 'all',
     catFilter: 'all',
-    siteFilter: 'all',
+    siteStatuses: [],
+    constructorFilter: 'all',
     onlyTg: false,
     onlyWa: false,
   });
   const [baseFilters, setBaseFilters] = useState<BaseFiltersState>({
     search: '',
     crmFilter: 'all',
+    siteStatuses: [],
   });
 
   const appendLog = useCallback((text: string) => {

@@ -39,6 +39,16 @@ const PRESET_CATEGORIES = [
   'Клининг',
 ];
 
+const ALL_SITE_STATUSES: SiteStatus[] = ['no_site', 'socials_only', 'constructor', 'has_site'];
+const HOT_SITE_STATUSES: SiteStatus[] = ['no_site', 'socials_only', 'constructor'];
+
+const SITE_LABELS: Record<SiteStatus, string> = {
+  no_site: 'нет сайта',
+  socials_only: 'соцсети',
+  constructor: 'конструктор',
+  has_site: 'есть сайт',
+};
+
 export interface LogEntry {
   ts: string;
   level: 'INFO' | 'OK' | 'WARN' | 'ERR';
@@ -49,7 +59,8 @@ export interface ParserFiltersState {
   search: string;
   cityFilter: string;
   catFilter: string;
-  siteFilter: SiteStatus | 'all';
+  siteStatuses: SiteStatus[];
+  constructorFilter: string;
   onlyTg: boolean;
   onlyWa: boolean;
 }
@@ -92,7 +103,9 @@ export function ParserView({
   const logEndRef = useRef<HTMLDivElement | null>(null);
 
   const { sources, cities, categories, limitPerPair, delayMs, skipDays, nearClients } = config;
-  const { search, cityFilter, catFilter, siteFilter, onlyTg, onlyWa } = filters;
+  const saveFilter = config.siteFilter ?? ALL_SITE_STATUSES;
+  const { search, cityFilter, catFilter, siteStatuses, constructorFilter, onlyTg, onlyWa } =
+    filters;
 
   useEffect(() => {
     logEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -130,6 +143,28 @@ export function ParserView({
     );
   };
 
+  const toggleSaveFilter = (st: SiteStatus) => {
+    const next = saveFilter.includes(st)
+      ? saveFilter.filter((x) => x !== st)
+      : [...saveFilter, st];
+    if (next.length > 0) setField('siteFilter', next);
+  };
+
+  const toggleViewSiteStatus = (st: SiteStatus) => {
+    const next = siteStatuses.includes(st)
+      ? siteStatuses.filter((x) => x !== st)
+      : [...siteStatuses, st];
+    setFilterField('siteStatuses', next);
+  };
+
+  const isHotViewActive =
+    siteStatuses.length === HOT_SITE_STATUSES.length &&
+    HOT_SITE_STATUSES.every((s) => siteStatuses.includes(s));
+
+  const toggleHotView = () => {
+    setFilterField('siteStatuses', isHotViewActive ? [] : [...HOT_SITE_STATUSES]);
+  };
+
   const addCustomCity = () => {
     const val = customCity.trim();
     if (val && !cities.includes(val)) setField('cities', [...cities, val]);
@@ -150,6 +185,13 @@ export function ParserView({
     () => Array.from(new Set(leads.map((l) => l.category))).sort(),
     [leads]
   );
+  const availableBuilders = useMemo(
+    () =>
+      Array.from(
+        new Set(leads.map((l) => l.site_constructor).filter((x): x is string => Boolean(x)))
+      ).sort(),
+    [leads]
+  );
 
   const counts = useMemo(() => {
     return {
@@ -166,7 +208,8 @@ export function ParserView({
     return leads.filter((l) => {
       if (cityFilter !== 'all' && l.city !== cityFilter) return false;
       if (catFilter !== 'all' && l.category !== catFilter) return false;
-      if (siteFilter !== 'all' && l.site_status !== siteFilter) return false;
+      if (siteStatuses.length > 0 && !siteStatuses.includes(l.site_status)) return false;
+      if (constructorFilter !== 'all' && l.site_constructor !== constructorFilter) return false;
       if (onlyTg && !l.telegram) return false;
       if (onlyWa && !l.whatsapp) return false;
       if (q) {
@@ -175,7 +218,7 @@ export function ParserView({
       }
       return true;
     });
-  }, [leads, search, cityFilter, catFilter, siteFilter, onlyTg, onlyWa]);
+  }, [leads, search, cityFilter, catFilter, siteStatuses, constructorFilter, onlyTg, onlyWa]);
 
   const totalPairs = sources.length * cities.length * categories.length;
   const cells = 18;
@@ -223,6 +266,46 @@ export function ParserView({
                     }`}
                   >
                     {active ? '[x]' : '[ ]'} {src.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* save_filter = */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="text-th-overlay">save_filter =</span>
+              <div className="flex gap-1.5">
+                <button
+                  onClick={() => setField('siteFilter', [...HOT_SITE_STATUSES])}
+                  className="text-th-orange hover:underline"
+                >
+                  горячие
+                </button>
+                <span className="text-th-surface1">·</span>
+                <button
+                  onClick={() => setField('siteFilter', [...ALL_SITE_STATUSES])}
+                  className="text-th-subtext hover:text-th-text"
+                >
+                  все
+                </button>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-1">
+              {ALL_SITE_STATUSES.map((st) => {
+                const active = saveFilter.includes(st);
+                return (
+                  <button
+                    key={st}
+                    onClick={() => toggleSaveFilter(st)}
+                    className={`px-2 py-1 rounded border text-[11px] text-left transition-colors ${
+                      active
+                        ? 'bg-th-accent/15 text-th-accent border-th-accent font-bold'
+                        : 'bg-th-mantle text-th-overlay border-th-surface0 hover:text-th-text'
+                    }`}
+                  >
+                    {active ? '[x]' : '[ ]'} {SITE_LABELS[st]}
                   </button>
                 );
               })}
@@ -457,7 +540,7 @@ export function ParserView({
         {/* Filter prompt bar */}
         <div className="p-3 border-b border-th-surface0 bg-th-mantle/60 space-y-2 shrink-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <div className="flex-1 min-w-[220px] flex items-center gap-2 bg-th-crust border border-th-surface0 focus-within:border-th-accent rounded-lg px-2.5 py-1.5">
+            <div className="flex-1 min-w-[200px] flex items-center gap-2 bg-th-crust border border-th-surface0 focus-within:border-th-accent rounded-lg px-2.5 py-1.5">
               <span className="text-th-accent text-xs font-bold whitespace-nowrap">❯ grep -i</span>
               <input
                 value={search}
@@ -500,62 +583,85 @@ export function ParserView({
                 </option>
               ))}
             </select>
+
+            {availableBuilders.length > 0 && (
+              <select
+                value={constructorFilter}
+                onChange={(e) => setFilterField('constructorFilter', e.target.value)}
+                className="bg-th-crust border border-th-surface0 rounded-lg px-2.5 py-1.5 text-xs text-th-text"
+              >
+                <option value="all">--builder=all</option>
+                {availableBuilders.map((b) => (
+                  <option key={b} value={b}>
+                    --builder={b}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
             <button
-              onClick={() => setFilterField('siteFilter', 'all')}
+              onClick={() =>
+                onFiltersChange({ ...filters, siteStatuses: [], constructorFilter: 'all' })
+              }
               className={`px-2 py-0.5 rounded border ${
-                siteFilter === 'all'
+                siteStatuses.length === 0 && constructorFilter === 'all'
                   ? 'bg-th-accent text-th-crust border-th-accent font-bold'
                   : 'bg-th-mantle text-th-subtext border-th-surface0'
               }`}
             >
-              --all({counts.total})
+              все ({counts.total})
             </button>
             <button
-              onClick={() => setFilterField('siteFilter', siteFilter === 'no_site' ? 'all' : 'no_site')}
+              onClick={() => toggleViewSiteStatus('no_site')}
               className={`px-2 py-0.5 rounded border ${
-                siteFilter === 'no_site'
+                siteStatuses.includes('no_site')
                   ? 'bg-th-red text-th-crust border-th-red font-bold'
                   : 'bg-th-red/10 text-th-red border-th-red/30'
               }`}
             >
-              --no-site({counts.no_site})
+              нет сайта ({counts.no_site})
             </button>
             <button
-              onClick={() =>
-                setFilterField('siteFilter', siteFilter === 'socials_only' ? 'all' : 'socials_only')
-              }
+              onClick={() => toggleViewSiteStatus('socials_only')}
               className={`px-2 py-0.5 rounded border ${
-                siteFilter === 'socials_only'
+                siteStatuses.includes('socials_only')
                   ? 'bg-th-magenta text-th-crust border-th-magenta font-bold'
                   : 'bg-th-magenta/10 text-th-magenta border-th-magenta/30'
               }`}
             >
-              --socials({counts.socials_only})
+              соцсети ({counts.socials_only})
             </button>
             <button
-              onClick={() =>
-                setFilterField('siteFilter', siteFilter === 'constructor' ? 'all' : 'constructor')
-              }
+              onClick={() => toggleViewSiteStatus('constructor')}
               className={`px-2 py-0.5 rounded border ${
-                siteFilter === 'constructor'
+                siteStatuses.includes('constructor')
                   ? 'bg-th-yellow text-th-crust border-th-yellow font-bold'
                   : 'bg-th-yellow/10 text-th-yellow border-th-yellow/30'
               }`}
             >
-              --constructor({counts.constructor})
+              конструктор ({counts.constructor})
             </button>
             <button
-              onClick={() => setFilterField('siteFilter', siteFilter === 'has_site' ? 'all' : 'has_site')}
+              onClick={() => toggleViewSiteStatus('has_site')}
               className={`px-2 py-0.5 rounded border ${
-                siteFilter === 'has_site'
+                siteStatuses.includes('has_site')
                   ? 'bg-th-green text-th-crust border-th-green font-bold'
                   : 'bg-th-green/10 text-th-green border-th-green/30'
               }`}
             >
-              --has-site({counts.has_site})
+              есть сайт ({counts.has_site})
+            </button>
+            <button
+              onClick={toggleHotView}
+              className={`px-2 py-0.5 rounded border ${
+                isHotViewActive
+                  ? 'bg-th-orange text-th-crust border-th-orange font-bold'
+                  : 'bg-th-orange/10 text-th-orange border-th-orange/35'
+              }`}
+            >
+              горячие
             </button>
 
             <div className="ml-auto flex items-center gap-1.5">
